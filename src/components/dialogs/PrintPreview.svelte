@@ -29,6 +29,9 @@
   import { CustomCanvas } from "$/fabric-object/custom_canvas";
   import { FileUtils } from "$/utils/file_utils";
   import AppModal from "$/components/basic/AppModal.svelte";
+  import { hass, haPrinter, haPrinters, haSelectedPrinterId } from "$/stores/home_assistant";
+  import { CanvasUtils } from "$/utils/canvas_utils";
+  import { haErrorMessage, printImageViaHa } from "$/utils/home_assistant_core";
 
   interface Props {
     labelProps: LabelProps;
@@ -42,7 +45,10 @@
   let { labelProps, canvasCallback, printNow = false, csvData, csvEnabled, onClose }: Props = $props();
 
   let previewCanvas: HTMLCanvasElement;
-  let printState = $state<"idle" | "printing">("idle");
+  let activePrintTransport = $state<"ble" | "ha" | undefined>();
+  const printState = $derived(activePrintTransport === undefined ? "idle" : "printing");
+  let haPrintCanceled = false;
+  let bluetoothCleanup: Promise<void> | undefined;
   let printProgress = $state<{ progressType: "send" | "print"; percents: number }>({
     progressType: "send",
     percents: 0,
@@ -80,17 +86,23 @@
     offset: { x: 0, y: 0, offsetType: "inner" },
   });
 
-  let modalRef: AppModal;
+  let modalRef: AppModal | undefined;
 
   const disconnected = derived(connectionState, ($connectionState) => $connectionState !== "connected");
+  const labelDpi = $derived(Math.round(labelProps.dpmm * 25.4));
+  const printerDpi = $derived(LabelPropsUtils.getDpi($printerInfo, $printerMeta));
 
   const labelTypeTranslationKey = (labelType: string): TranslationKey =>
     `preview.label_type.${labelType}` as TranslationKey;
 
-  const endPrint = async () => {
+  const endBluetoothPrint = async () => {
+    if (activePrintTransport !== "ble") {
+      return;
+    }
+
     clearInterval(statusTimer);
 
-    if (!$disconnected && printState !== "idle") {
+    if (!$disconnected) {
       if (currentPrintTask !== undefined) {
         await currentPrintTask.printEnd();
       } else {
@@ -101,8 +113,20 @@
       $printerClient.startHeartbeat();
     }
 
-    printState = "idle";
     printProgress = { progressType: "send", percents: 0 };
+  };
+
+  const cancelPrint = async () => {
+    if (activePrintTransport === "ha") {
+      haPrintCanceled = true;
+    } else if (activePrintTransport === "ble") {
+      try {
+        await (bluetoothCleanup ??= endBluetoothPrint());
+      } catch (e) {
+        error = `${e}`;
+        console.error(e);
+      }
+    }
   };
 
   const onPrintOnSystemPrinter = async () => {
@@ -117,8 +141,54 @@
     FileUtils.printImageUrls(sources);
   };
 
+  const onPrintViaHa = async () => {
+    const haConnection = $hass;
+    const printer = $haPrinter;
+    if (!haConnection || !printer || !$disconnected || activePrintTransport !== undefined) {
+      return;
+    }
+
+    activePrintTransport = "ha";
+    haPrintCanceled = false;
+    printProgress = { progressType: "print", percents: 0 };
+    error = "";
+
+    const options = { copies: params.quantity, density: params.density, labelType: params.labelType };
+
+    try {
+      for (let page = 0; page < pagesTotal && !haPrintCanceled; page++) {
+        currentPage = page;
+        await generatePreviewData(page);
+        if (haPrintCanceled) {
+          break;
+        }
+        const canvas =
+          labelProps.printDirection === "left" ? CanvasUtils.rotated90Clockwise(previewCanvas) : previewCanvas;
+        printProgress = { progressType: "print", percents: Math.floor((page / pagesTotal) * 100) };
+        await printImageViaHa(
+          haConnection,
+          printer,
+          { dataUrl: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height },
+          options,
+        );
+      }
+    } catch (e) {
+      error = haErrorMessage(e);
+    } finally {
+      activePrintTransport = undefined;
+      if (printNow && !error && !haPrintCanceled) {
+        modalRef?.hide();
+      }
+    }
+  };
+
   const onPrint = async () => {
-    printState = "printing";
+    if ($disconnected || activePrintTransport !== undefined) {
+      return;
+    }
+
+    activePrintTransport = "ble";
+    bluetoothCleanup = undefined;
     error = "";
 
     $printerClient.stopHeartbeat();
@@ -177,26 +247,26 @@
     }
 
     try {
-      await endPrint();
+      await (bluetoothCleanup ??= endBluetoothPrint());
     } catch (e) {
       error = `${e}`;
       console.error(e);
     }
 
-    printState = "idle";
     $printerClient.off("printprogress", printListener);
     $printerClient.off("printpacketprogress", sendListener);
     $printerClient.startHeartbeat();
+    activePrintTransport = undefined;
 
     if (printNow && !error) {
-      modalRef.hide();
+      modalRef?.hide();
     }
   };
 
   const trimToPrinthead = (width: number, height: number): { width: number; height: number; trimmed: boolean } => {
     let targetWidth = width;
     let targetHeight = height;
-    const headSize = $printerInfo.printheadWidth ?? -1;
+    const headSize = activePrintTransport === "ha" ? -1 : ($printerInfo.printheadWidth ?? -1);
 
     if (headSize > 0) {
       if (labelProps.printDirection === "top"){
@@ -406,7 +476,7 @@
   };
 
   const onModalClose = () => {
-    endPrint();
+    cancelPrint();
     onClose?.();
   };
 
@@ -470,6 +540,8 @@
 
     if (printNow && !$disconnected && printState === "idle") {
       onPrint();
+    } else if (printNow && $haPrinter && $disconnected && printState === "idle") {
+      onPrintViaHa();
     }
   });
 </script>
@@ -507,6 +579,20 @@
 
     {#if trimmed}
       <span class="text-info w-100"><MdIcon icon="info" /> {$tr("preview.trimmed")}</span>
+    {/if}
+
+    {#if $haPrinter && $disconnected}
+      {#if !$printerMeta}
+        <div class="text-warning">{$tr("preview.ha.unknown_model")}</div>
+      {/if}
+    {/if}
+
+    {#if ($printerMeta || $printerInfo?.resolutionClass !== undefined || $printerInfo?.capabilities?.printheadDpi !== undefined) && labelDpi !== printerDpi}
+      <div class="text-warning">
+        {$tr("preview.dpi_mismatch")
+          .replace("{label}", labelDpi.toString())
+          .replace("{printer}", printerDpi.toString())}
+      </div>
     {/if}
 
     {#if error}
@@ -921,8 +1007,33 @@
     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{$tr("preview.close")}</button>
 
     {#if printState !== "idle"}
-      <button type="button" class="btn btn-primary" disabled={$disconnected} onclick={endPrint}>
+      <button
+        type="button"
+        class="btn btn-primary"
+        disabled={activePrintTransport === "ble" && $disconnected}
+        onclick={cancelPrint}>
         {$tr("preview.print.cancel")}
+      </button>
+    {/if}
+
+    {#if $haPrinter && $disconnected}
+      {#if $haPrinters.length > 1}
+        <div class="input-group input-group-sm">
+          <label class="input-group-text" for="ha-printer">{$tr("preview.ha.printer")}</label>
+          <select
+            id="ha-printer"
+            class="form-select"
+            disabled={printState !== "idle"}
+            bind:value={() => $haPrinter?.deviceId, (deviceId) => ($haSelectedPrinterId = deviceId)}>
+            {#each $haPrinters as printer (printer.deviceId)}
+              <option value={printer.deviceId}>{printer.name}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+      <button type="button" class="btn btn-primary" disabled={printState !== "idle"} onclick={onPrintViaHa}>
+        <MdIcon icon="print" />
+        {$tr("preview.print.ha")}
       </button>
     {/if}
 
