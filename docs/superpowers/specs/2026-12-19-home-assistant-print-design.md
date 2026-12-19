@@ -209,6 +209,12 @@ Everything here is generic and contains no house details.
        wrong.
      - Reason: without the DPI, labels print at the wrong size with no error. A hand-set DPI is
        easy to forget, and rescaling images blurs them.
+     - **Correction found while planning:** NiimBlue sets DPI per label (`labelProps.dpmm`), not
+       from the printer. Knowing the model doesn't change a 203 dpi label by itself.
+       - So the print dialog also gets a warning whenever the label's DPI differs from the
+         printer's: "Label is {label} DPI but the printer is {printer} DPI, so it will print
+         at the wrong size. Change it in the label settings."
+       - This is generic, so it helps Bluetooth users too. Labels are never silently rescaled.
 2. **`PrintPreview.svelte`** (small edits).
    - When HA is available, show **Print via Home Assistant** next to "Print on system printer".
    - With more than one printer, show a printer picker.
@@ -284,7 +290,7 @@ Everything here is generic and contains no house details.
    the builder's call and not shipped.
 4. One real print on the loaded roll (15×8 mm labels, 2×3 per 30×24 mm block, so 354×283 px):
    check orientation and edges. This uses one block. Make the test label as a **new 203 dpi
-   label** in NiimBlue, to prove the model lookup corrects the DPI.
+   label** in NiimBlue first. The DPI warning must show. Switch the label to 300 dpi, then print.
 5. Works from the Mac browser and the HA iPhone app, in light and dark mode.
 6. Error path: with the printer off, a readable error appears and nothing hangs.
 7. HA's own UI still works after using the panel. Check that its browser-storage keys don't clash
