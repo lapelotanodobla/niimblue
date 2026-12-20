@@ -1,0 +1,11 @@
+## Labels sidebar panel: NiimBlue printing through hass-niimbot (2026-12-20).
+## Source: github.com/lapelotanodobla/niimblue, branch homelab (deploy-ha.sh copies the build
+## to /config/www/niimblue). Redeploys need no restart: ha-panel.js reads version.json each load.
+labels_panel:
+  panel_custom:
+    - name: niimblue-panel
+      url_path: labels
+      sidebar_title: Labels
+      sidebar_icon: mdi:label-outline
+      module_url: /local/niimblue/ha-panel.js
+      embed_iframe: true
