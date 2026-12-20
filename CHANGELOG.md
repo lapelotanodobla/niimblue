@@ -1,3 +1,8 @@
+# Unreleased
+
+* Print through Home Assistant (hass-niimbot) and run as a Home Assistant panel (`npm run build-ha`).
+* Warn in the print dialog when the label DPI differs from the printer DPI.
+
 # 2026.11.0
 
 * Offline apps rework:

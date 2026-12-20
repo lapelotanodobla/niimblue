@@ -158,6 +158,30 @@ To get static files run `npm run build` (result builds to `dist`) or download `n
 
 Follow the instructions in the [wiki](https://github.com/MultiMote/niimblue/wiki/Running-own-instance-with-Docker).
 
+#### Home Assistant panel
+
+NiimBlue can run as a Home Assistant sidebar panel and print through the
+[hass-niimbot](https://github.com/eigger/hass-niimbot) integration, so the printer is reached
+through Home Assistant (for example, via ESPHome Bluetooth proxies) instead of the browser's Bluetooth.
+
+1. Install and set up hass-niimbot.
+2. Run `npm run build-ha` (result builds to `dist-ha`) and copy the contents of `dist-ha` to `<config>/www/niimblue/`.
+3. Add the panel to `configuration.yaml` and restart Home Assistant:
+
+   ```yaml
+   panel_custom:
+     - name: niimblue-panel
+       url_path: labels
+       sidebar_title: Labels
+       sidebar_icon: mdi:label-outline
+       module_url: /local/niimblue/ha-panel.js
+       embed_iframe: true
+   ```
+
+The print dialog then shows "Print via Home Assistant" while no Bluetooth printer is connected.
+Set the label DPI to match the printer (the dialog warns when they differ).
+Later updates only need the files copied again; `ha-panel.js` reads `version.json` on every load.
+
 ### Desktop standalone app (Tauri)
 
 The desktop app is located in `standalone-apps/tauri` and is built for both Windows and Linux.
