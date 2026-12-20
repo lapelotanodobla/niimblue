@@ -31,7 +31,13 @@ export default defineConfig(
       },
     },
     {
-      ignores: ["dist/", "standalone-apps/*/www/", "standalone-apps/*/src-tauri/target/", "standalone-apps/*/src-tauri/gen/"],
+      ignores: [
+        "dist/",
+        "dist-ha/",
+        "standalone-apps/*/www/",
+        "standalone-apps/*/src-tauri/target/",
+        "standalone-apps/*/src-tauri/gen/",
+      ],
     },
     {
       rules: {

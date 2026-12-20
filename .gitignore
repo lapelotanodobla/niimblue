@@ -1,5 +1,6 @@
 /.vscode
 /dist
+/dist-ha
 /node_modules
 .idea
 CLAUDE.md

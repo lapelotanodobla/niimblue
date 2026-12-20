@@ -5,6 +5,19 @@ import QRCode from "$/fabric-object/qrcode";
 import { OBJECT_DEFAULTS_TEXT } from "$/defaults";
 
 export class CanvasUtils {
+  static rotated90Clockwise(src: HTMLCanvasElement): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    canvas.width = src.height;
+    canvas.height = src.width;
+
+    const ctx = canvas.getContext("2d")!;
+    ctx.translate(src.height, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(src, 0, 0);
+
+    return canvas;
+  }
+
   static equalSpacingFillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, printWidth: number) {
     // calculate every character width, and spacing
     const widths = [];

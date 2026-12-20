@@ -15,6 +15,7 @@
     loadedFonts,
     printerInfo,
   } from "$/stores/app";
+  import { haPrinter } from "$/stores/home_assistant";
   import {
     type LabelUnit,
     type ExportedLabelTemplate,
@@ -627,7 +628,10 @@
           title="Print with default or saved parameters"
           class="btn btn-sm btn-primary ms-1"
           onclick={openPreviewAndPrint}
-          disabled={$connectionState !== "connected"}><MdIcon icon="print" /> {$tr("editor.print")}</button>
+          disabled={$connectionState !== "connected" && !$haPrinter}>
+          <MdIcon icon="print" />
+          {$tr("editor.print")}
+        </button>
       </div>
     </div>
   </div>
