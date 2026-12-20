@@ -8,6 +8,7 @@
 		"dev": "vite",
 		"dev-local-lib": "vite --force",
 		"build": "vite build",
+		"build-ha": "vite build --mode ha && node tools/ha-panel-postbuild.mjs",
 		"build-rel": "vite build --base=./",
 		"preview": "vite preview",
 		"sv-check": "svelte-check --tsconfig ./tsconfig.json",

@@ -13,8 +13,10 @@ export default defineConfig(({ mode }) => {
   // "tauri" mode selects the host (Tauri) platform implementation, the web
   // build resolves the stubs and does not contain any Tauri code.
   const isTauri = mode === "tauri";
+  const isHa = mode === "ha";
 
   return {
+    ...(isHa ? { base: "./" } : {}),
     plugins: [svelte()],
     define: {
       __APP_VERSION__: JSON.stringify(process.env.COMMIT_TAG),
@@ -33,7 +35,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      ...(isHa ? { outDir: "dist-ha", manifest: true, copyPublicDir: false } : {}),
       rollupOptions: {
+        ...(isHa ? { input: "src/ha_panel.ts" } : {}),
         output: {
           manualChunks: (id: string) => {
             if (id.endsWith(".css") || id.endsWith(".scss")) {
